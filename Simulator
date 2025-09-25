@@ -1,0 +1,91 @@
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import yfinance as yf
+
+#retrive data from yahoo finance starting from 2018
+def get_data(tickers):
+    data = yf.download(tickers, start = '2018-01-01', auto_adjust = True)["Close"]
+    return data
+
+
+#calculating desired finance metrics for simulation
+def portfolio_return(weights, mean_annual):
+    return float(np.dot(weights, mean_annual))
+
+def portfolio_volatility(weights, cov_annual):
+    return float(np.sqrt(np.dot(weights.T, np.dot(weights, cov_annual))))
+
+def portfolio_sharpe(weights, cov_annual, mean_annual, rf = 0.02):
+    p = portfolio_return(weights, mean_annual)
+    v = portfolio_volatility(weights, cov_annual)
+    return (p - rf) / v
+
+#creating sim for 5000 random portfolio weights
+def portfolio_sim(cov_annual, mean_annual, tickers):
+    n_portfolios = 5000
+    results = np.zeros((n_portfolios, 3))
+    n_assets = len(mean_annual)
+    weights_record = []
+
+
+    for i in range(n_portfolios):
+        w = np.random.random(n_assets)
+        w /= w.sum()
+        weights_record.append(w)
+
+        #establishing dictionary columns for df
+        r = portfolio_return(w, mean_annual)
+        v = portfolio_volatility(w, cov_annual)
+        s = portfolio_sharpe(w, cov_annual, mean_annual)
+        results[i] = [r,v,s]
+
+    results_df = pd.DataFrame(results, columns = ['Return', 'Volatility', 'Sharpe Ratio'])
+    weights_df = pd.DataFrame(weights_record, columns = tickers)
+
+    #combining both df
+    return pd.concat([results_df, weights_df], axis = 1)
+
+
+
+
+def main():
+    #ask user for tickers and strip space/comma
+    input_tickers = input("Enter the stock tickers for your portfolio seperated by commas(eg. AAPL, MSFT, TSLA, GOOG):")
+    tickers = [ticker.strip().upper() for ticker in input_tickers.split(",")]
+
+    #use functions
+    data = get_data(tickers)
+    log_returns = np.log(data/ data.shift(1)).dropna()
+    mean_daily = log_returns.mean()
+    mean_annual = mean_daily * 252
+    cov_annual = log_returns.cov() * 252
+
+    results = portfolio_sim(cov_annual, mean_annual, tickers)
+    max_sharpe_idx = results['Sharpe Ratio'].idxmax()
+
+    optimal_result = results.loc[max_sharpe_idx]
+
+    print("The most optimal portfolio for your chosen portfolio:\n", optimal_result)
+
+    #Create scatter plot to visualize efficient frontier, sharpe ratio as color to see biggest risk-return
+    plt.scatter(results["Volatility"], results["Return"], c= results["Sharpe Ratio"], cmap = "viridis")
+    plt.title("Efficient Frontier Simulation")
+    plt.xlabel("Volatility(Risk)")
+    plt.colorbar(label = "Sharpe Ratio")
+    plt.ylabel("Return")
+    plt.show()
+
+
+
+
+
+
+
+
+
+
+
+
+if __name__ == "__main__":
+    main()
